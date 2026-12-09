@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Huck the Disc · Portfolio</title>
+<meta name="claude:search" content="A 3D personal portfolio for a software engineering graduate, themed around ultimate frisbee. Scrolling throws a glowing disc down a floodlit night stadium past stations for the profile, skills playbook, projects, experience, spirit of the game values and contact. It ends with a playable disc-throwing mini game with real flight physics. Built with Three.js, like an interactive sports broadcast or WebGL resume.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a night match under floodlights; confident and playful, precise like a clean pull request.
+   IDEA: the page is one ultimate point: scrolling throws the disc from the pull to the end zone.
+   PICTURE: a full-screen Three.js stadium: lit turf, players, a glowing disc with its trail, a jumbotron.
+   COLOUR and TYPE: night #050b14, turf green, chalk #f4f1ea, disc coral #ff5a36; Barlow Condensed + Inter, mono only for telemetry.
+   LAYOUT: fixed scene, glass panels alternating sides per station, scoreboard on top, minimap and stall count at the foot. */
+:root{color-scheme:dark;--night:#050b14;--chalk:#f4f1ea;--dim:#a9b3c2;--disc:#ff5a36;--turf:#2f8a4c;--bug:#7fb2ff;--glass:rgba(6,12,22,.76);--line:rgba(244,241,234,.12)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--night);color:var(--chalk);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(34px,4.4vw,52px)}
+h3{font-size:22px;font-weight:700}
+p{margin:.7em 0}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:pan-y}
+body.no3d #scene{display:none}
+body.no3d{background:radial-gradient(120% 80% at 50% 110%,#1d5a33 0,#0b2214 40%,var(--night) 75%) fixed}
+
+/* HUD */
+.hud{position:fixed;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:16px;padding:12px max(3vw,14px);background:linear-gradient(var(--night),rgba(5,11,20,0))}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 20px "Barlow Condensed",sans-serif;flex:none}
+.logo{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--disc);color:#1a0602;font-size:16px;box-shadow:0 0 0 3px rgba(255,90,54,.25),0 0 24px rgba(255,90,54,.5)}
+.board{display:flex;align-items:center;gap:10px;margin-inline:auto;padding:6px 16px;border-radius:10px;background:rgba(0,0,0,.55);border:1px solid var(--line);font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.board b{font-size:26px;min-width:1ch;text-align:center}
+.board b:first-of-type{color:var(--disc)}.board b:last-of-type{color:var(--bug)}
+.board i{opacity:.5;font-style:normal}
+.nav{display:flex;gap:2px;flex:none}
+.nav a{font:600 13px Inter,sans-serif;text-decoration:none;color:var(--dim);padding:10px 9px;border-radius:8px}
+.nav a:hover,.nav a.on{color:var(--chalk);background:rgba(244,241,234,.08)}
+.nav a.on{box-shadow:inset 0 -2px var(--disc)}
+.foot{position:fixed;z-index:5;right:max(3vw,14px);bottom:14px;display:flex;align-items:center;gap:12px}
+.mini{width:180px;padding:6px;border-radius:10px;background:rgba(0,0,0,.5);border:1px solid var(--line)}
+.mini svg{display:block;width:100%;height:auto}
+.stall{font:700 18px "Barlow Condensed",sans-serif;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.5);border:1px solid var(--line);min-width:96px;text-align:center;transition:color .2s,border-color .2s}
+.stall.hot{color:var(--disc);border-color:var(--disc)}
+.tele{position:fixed;z-index:5;left:max(3vw,14px);bottom:14px;width:300px;font:500 11.5px/1.6 "JetBrains Mono",monospace;color:#9fe0b4;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.55);border:1px solid var(--line)}
+.tele ol{list-style:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--line);color:var(--dim)}
+.tele li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast{position:fixed;z-index:8;left:50%;top:78px;transform:translate(-50%,-12px);opacity:0;pointer-events:none;padding:10px 18px;border-radius:99px;background:var(--disc);color:#1a0602;font:700 18px "Barlow Condensed",sans-serif;transition:.3s;box-shadow:0 10px 40px rgba(255,90,54,.4);white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* sections */
+main{position:relative;z-index:2;transition:opacity .4s}
+.sec{min-height:100vh;display:flex;align-items:center;padding:96px max(5vw,16px) 110px}
+.sec[data-side=right]{justify-content:flex-end}
+.panel{width:min(480px,100%);background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,3vw,30px);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.panel.wide{width:min(580px,100%)}
+.kick{font:600 15px Inter,sans-serif;color:var(--disc);margin:0 0 10px}
+.hero .panel{background:linear-gradient(160deg,rgba(6,12,22,.82),rgba(6,12,22,.5));width:min(560px,100%)}
+.hero h1{font-size:clamp(60px,9vw,118px);letter-spacing:-.01em}
+.hero h1 span{display:block;font-size:.42em;font-weight:700;color:var(--dim);letter-spacing:0}
+.lead{font-size:17px;color:#dde3ec;max-width:60ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:99px;border:0;background:var(--disc);color:#1a0602;font:700 15px Inter,sans-serif;text-decoration:none;cursor:pointer}
+.btn.ghost{background:rgba(244,241,234,.08);color:var(--chalk);border:1px solid var(--line)}
+.btn:hover{filter:brightness(1.1)}
+:focus-visible{outline:3px solid var(--disc);outline-offset:3px}
+.note{font-size:13px;color:var(--dim);margin-top:18px}
+.hint{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim);margin-top:22px}
+.hint svg{flex:none;animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(5px)}}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:18px 0 0;font-size:15px}
+.facts dt{color:var(--dim)}.facts dd{margin:0;font-weight:500}
+.grp{margin-top:16px}
+.grp h3{display:flex;align-items:baseline;gap:10px}
+.grp h3 small{font:400 14px Inter,sans-serif;color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font:500 13px/1 Inter,sans-serif;padding:7px 11px;border-radius:99px;background:rgba(244,241,234,.08);border:1px solid var(--line)}
+.grp.h .chip{border-color:rgba(255,90,54,.55)}
+.cards{display:grid;gap:10px;margin-top:16px}
+.card{padding:14px 16px;border-radius:12px;background:rgba(244,241,234,.05);border:1px solid var(--line);transition:background .2s,transform .2s}
+.card:hover{background:rgba(244,241,234,.09);transform:translateX(4px)}
+.card p{margin:.3em 0 .6em;font-size:15px;color:#d5dbe4}
+.card .chips{margin:0}.card .chip{font-size:12px;padding:5px 9px}
+.season{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:14px}
+.season li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px}
+.season time{font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--disc)}
+.season p{margin:.2em 0 0;font-size:15px;color:#d5dbe4}
+.spirit{display:grid;gap:10px;margin:16px 0 0}
+.spirit div{padding:10px 14px;border-left:3px solid var(--turf);background:rgba(47,138,76,.1);border-radius:0 10px 10px 0}
+.spirit dt{font:700 18px "Barlow Condensed",sans-serif}
+.spirit dd{margin:2px 0 0;font-size:15px;color:#d5dbe4}
+.contact{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}
+.mail{font:600 17px Inter,sans-serif;word-break:break-all}
+.lab{margin-top:22px;padding:18px;border-radius:14px;background:linear-gradient(135deg,rgba(255,90,54,.18),rgba(255,90,54,.04));border:1px solid rgba(255,90,54,.4)}
+.lab p{font-size:15px;margin:.4em 0 .8em}
+footer{position:relative;z-index:2;padding:22px max(5vw,16px) 90px;font-size:13px;color:var(--dim);text-align:center}
+
+/* Huck Lab */
+.game-hud{position:fixed;z-index:6;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:14px 16px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid var(--line);display:none}
+body.game .game-hud{display:block}
+body.game main,body.game footer,body.game .tele,body.game .foot{opacity:0;pointer-events:none}
+body.game{overflow:hidden}
+body.game #scene{touch-action:none;cursor:crosshair;z-index:3}
+.gh-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.gh-top h3{margin-right:auto}
+.seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:99px;background:none;color:var(--dim);font:600 14px Inter,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--chalk);color:var(--night)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--dim)}
+.stats b{color:var(--chalk);font:700 20px "Barlow Condensed",sans-serif;margin-left:4px}
+.gh-hint{font-size:13px;color:var(--dim);margin:8px 0 0}
+.meter{height:6px;border-radius:9px;background:rgba(244,241,234,.1);margin-top:10px;overflow:hidden}
+.meter i{display:block;height:100%;width:70%;background:linear-gradient(90deg,var(--turf),var(--disc));border-radius:9px}
+
+#loader{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--night);transition:opacity .6s}
+#loader.gone{opacity:0;pointer-events:none}
+.ld-disc{width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,var(--chalk) 0 14%,var(--disc) 15% 62%,#c63c1f 63% 70%,var(--disc) 71%);animation:spin .5s linear infinite;box-shadow:0 0 40px rgba(255,90,54,.6)}
+@keyframes spin{to{transform:rotate(1turn)}}
+#loader p{font:700 20px "Barlow Condensed",sans-serif;color:var(--dim);margin:0}
+
+@media (max-width:980px){.nav{display:none}.board{margin-inline:auto 0}}
+@media (max-width:700px){
+  .sec,.sec[data-side=right]{align-items:flex-end;justify-content:center;min-height:118svh;padding-bottom:84px}
+  .tele{display:none}
+  .mini{width:130px}
+  .foot{left:12px;right:12px;justify-content:space-between}
+  .brand .bn{display:none}
+  .board{padding:5px 10px;gap:7px}
+  .hero h1{font-size:clamp(52px,15vw,80px)}
+}
+</style>
+</head>
+<body>
+<div id="loader" role="status"><div class="ld-disc"></div><p id="ldTxt">Warming up the field…</p></div>
+<canvas id="scene" aria-label="3D ultimate frisbee stadium. The disc flies downfield as you scroll."></canvas>
+
+<header class="hud">
+  <a class="brand" href="#pull"><span class="logo" id="logo">YN</span><span class="bn" id="bn">Your Name</span></a>
+  <div class="board" aria-label="Scoreboard"><span>DEV</span><b id="sDev">0</b><i>:</i><b id="sBug">0</b><span>BUGS</span></div>
+  <nav class="nav" aria-label="Sections">
+    <a href="#pull">Pull</a><a href="#roster">About</a><a href="#playbook">Skills</a><a href="#highlights">Projects</a><a href="#season">Experience</a><a href="#spirit">Values</a><a href="#endzone">Contact</a>
+  </nav>
+</header>
+
+<main>
+  <section class="sec hero" id="pull" data-side="left">
+    <div class="panel">
+      <p class="kick">Software engineer · class of 2026 · handler</p>
+      <h1 id="name">Your Name<span>Builds software, throws hucks</span></h1>
+      <p class="lead">I write software the way I play ultimate: read the field, commit to the throw, trust the spin. A fresh software engineering graduate who builds reliable web systems during the week and plays club ultimate at the weekend.</p>
+      <div class="row">
+        <a class="btn" href="#highlights">See my projects</a>
+        <a class="btn ghost" href="#endzone">Get in touch</a>
+      </div>
+      <p class="hint"><svg width="18" height="26" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="16" height="24" rx="8"/><path d="M9 6v5"/></svg>Scroll to throw the disc downfield</p>
+      <p class="note">Sample content: replace the name, projects and links in the HTML with your own.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="roster" data-side="right">
+    <div class="panel">
+      <p class="kick">About</p>
+      <h2>On the line</h2>
+      <p>Every point in ultimate starts with seven players lining up and a plan nobody fully controls. That's what I like about software too: a team, a shared plan and quick decisions when the field changes.</p>
+      <p>I studied software engineering, spent my final year building systems people actually used, and learned more about leadership from captaining a frisbee team than from any lecture.</p>
+      <dl class="facts">
+        <dt>Degree</dt><dd>B.Sc. (Hons) Software Engineering, 2026</dd>
+        <dt>Looking for</dt><dd>Graduate software engineer roles</dd>
+        <dt>Position</dt><dd>Handler, occasional deep cutter</dd>
+        <dt>Best throw</dt><dd>Backhand break, forehand when it's windy</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec" id="playbook" data-side="left">
+    <div class="panel">
+      <p class="kick">Skills</p>
+      <h2>The playbook</h2>
+      <p>Every cone on the field is a skill. Handlers move the disc, cutters make space, deep players go long.</p>
+      <div class="grp h"><h3>Handlers <small>languages I reach for first</small></h3><div class="chips"><span class="chip">TypeScript</span><span class="chip">Python</span><span class="chip">Java</span><span class="chip">SQL</span></div></div>
+      <div class="grp"><h3>Cutters <small>frameworks that make space</small></h3><div class="chips"><span class="chip">React</span><span class="chip">Node.js</span><span class="chip">Spring Boot</span><span class="chip">Next.js</span></div></div>
+      <div class="grp"><h3>Deep <small>infrastructure and craft</small></h3><div class="chips"><span class="chip">Docker</span><span class="chip">AWS</span><span class="chip">PostgreSQL</span><span class="chip">Git</span><span class="chip">CI/CD</span><span class="chip">Linux</span></div></div>
+    </div>
+  </section>
+
+  <section class="sec" id="highlights" data-side="left">
+    <div class="panel wide">
+      <p class="kick">Projects</p>
+      <h2>Highlight reel</h2>
+      <div class="cards">
+        <article class="card"><h3>Stall Count</h3><p>Offline-first scorekeeper for pickup games and tournaments. Scores sync over WebSockets when the field Wi-Fi comes back.</p><div class="chips"><span class="chip">React</span><span class="chip">IndexedDB</span><span class="chip">WebSockets</span></div></article>
+        <article class="card"><h3>Field Vision</h3><p>Final-year project: tracks players and the disc in match footage and draws each team's stack shape over the video.</p><div class="chips"><span class="chip">Python</span><span class="chip">OpenCV</span><span class="chip">YOLO</span></div></article>
+        <article class="card"><h3>Spirit Scores</h3><p>Spirit of the game survey and tournament dashboard that replaces paper score sheets with a two-minute form.</p><div class="chips"><span class="chip">Spring Boot</span><span class="chip">PostgreSQL</span><span class="chip">Docker</span></div></article>
+        <article class="card"><h3>This page</h3><p>A Three.js stadium with a hand-written disc flight integrator: lift, drag and late fade. Try it in the end zone.</p><div class="chips"><span class="chip">Three.js</span><span class="chip">WebGL</span><span class="chip">Physics</span></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="season" data-side="right">
+    <div class="panel">
+      <p class="kick">Experience</p>
+      <h2>The season so far</h2>
+      <ol class="season">
+        <li><time>2026</time><div><h3>Graduated, Software Engineering</h3><p>Final-year project Field Vision: computer vision for ultimate match footage.</p></div></li>
+        <li><time>2025</time><div><h3>Software engineering intern, Northfield Labs</h3><p>Built internal tools in TypeScript and Spring Boot, wrote tests, shipped behind feature flags, joined code review.</p></div></li>
+        <li><time>2024</time><div><h3>Team captain, university ultimate</h3><p>Ran practices, planned tournament travel and organised a hat tournament for new players.</p></div></li>
+        <li><time>2022</time><div><h3>First line of code, first pickup game</h3><p>Started the degree and threw my first wobbly backhand in the same month.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec" id="spirit" data-side="left">
+    <div class="panel">
+      <p class="kick">How I work</p>
+      <h2>Spirit of the game</h2>
+      <p>Ultimate has no referees. Players call their own fouls and settle them on the field. The five spirit categories are how I want to work on a team.</p>
+      <dl class="spirit">
+        <div><dt>Rules knowledge</dt><dd>Read the spec and the docs before writing the code.</dd></div>
+        <div><dt>Fouls and body contact</dt><dd>Clean interfaces, no hidden side effects.</dd></div>
+        <div><dt>Fair-mindedness</dt><dd>Credit teammates in public, own my bugs in public too.</dd></div>
+        <div><dt>Positive attitude</dt><dd>Calm on incident calls. A turnover is just the next point.</dd></div>
+        <div><dt>Communication</dt><dd>Clear pull requests, clear calls, no surprises.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec" id="endzone" data-side="left">
+    <div class="panel">
+      <p class="kick">Contact</p>
+      <h2>Caught in the end zone</h2>
+      <p>Point scored. If you're hiring a graduate engineer who talks on the field and in pull requests, let's talk.</p>
+      <div class="contact">
+        <span class="mail" id="mail">you@example.com</span>
+        <button class="btn ghost" id="copy" type="button">Copy email</button>
+      </div>
+      <div class="row">
+        <a class="btn ghost" href="https://github.com/">GitHub</a>
+        <a class="btn ghost" href="https://www.linkedin.com/">LinkedIn</a>
+      </div>
+      <div class="lab">
+        <h3>Huck Lab</h3>
+        <p>Throw a few yourself. Drag up from anywhere to aim and set power, let go to throw. Hit the glowing rings in the end zone to score for DEV.</p>
+        <button class="btn" id="play" type="button">Play Huck Lab</button>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Built with Three.js. The disc flight is a small hand-written integrator: gravity, lift, drag and fade.</footer>
+
+<aside class="tele" aria-hidden="true"><div id="tele">disc.state = loading…</div><ol id="log"></ol></aside>
+<div class="foot">
+  <div class="mini" aria-hidden="true"><svg viewBox="0 0 100 37"><rect width="100" height="37" rx="2" fill="#1f6b3a"/><rect width="18" height="37" fill="#185a30"/><rect x="82" width="18" height="37" fill="#185a30"/><path d="M18 0v37M82 0v37" stroke="#f4f1ea" stroke-width=".6" opacity=".7"/><circle id="dot" cx="1" cy="18.5" r="2.4" fill="#ff5a36" stroke="#fff" stroke-width=".6"/></svg></div>
+  <div class="stall" id="stall" title="Stall count: it ticks up while you stop scrolling">Stall 0</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<div class="game-hud" id="gameHud">
+  <div class="gh-top">
+    <h3>Huck Lab</h3>
+    <div class="seg" role="group" aria-label="Throw type"><button type="button" data-side="1" aria-pressed="true">Backhand</button><button type="button" data-side="-1" aria-pressed="false">Forehand</button></div>
+    <button class="btn ghost" id="exit" type="button">Leave</button>
+  </div>
+  <div class="meter" aria-hidden="true"><i id="pow"></i></div>
+  <div class="stats"><span>Throws<b id="gT">0</b></span><span>Rings<b id="gR">0</b></span><span>Longest<b id="gL">0 m</b></span><span>Last<b id="gD">–</b></span></div>
+  <p class="gh-hint">Drag up to throw: further up is more power, sideways aims. Keyboard: arrows aim and set power, Space throws, Esc leaves.</p>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>
+setTimeout(()=>{if(!window.__ready){document.body.classList.add('no3d');document.getElementById('loader').classList.add('gone')}},12000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = s => document.querySelector(s);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = () => innerWidth < 700;
+const lerp = (a,b,t)=>a+(b-a)*t, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth = (a,b,v)=>{const x=clamp((v-a)/(b-a),0,1);return x*x*(3-2*x)};
+const V = (x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+
+/* ---------- identity from the HTML ---------- */
+const NAME = $('#name').firstChild.textContent.trim();
+$('#bn').textContent = NAME;
+$('#logo').textContent = NAME.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+/* ---------- HUD helpers ---------- */
+const logEl = $('#log'), lines = [];
+function log(msg){ lines.unshift('> '+msg); lines.length = Math.min(lines.length,4); logEl.innerHTML=''; for(const l of lines){const li=document.createElement('li');li.textContent=l;logEl.appendChild(li)} }
+let toastT; function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600) }
+const score = {dev:0, bug:0};
+function setScore(){ $('#sDev').textContent=score.dev; $('#sBug').textContent=score.bug; drawBoard() }
+
+await Promise.race([document.fonts.ready, new Promise(r=>setTimeout(r,2500))]);
+
+/* ---------- renderer ---------- */
+const canvas = $('#scene');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, small()?1.5:1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x08111f, 0.0062);
+const camera = new THREE.PerspectiveCamera(small()?60:48, innerWidth/innerHeight, 0.1, 1200);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth/2, innerHeight/2), 0.6, 0.5, 0.86);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); draw(x,w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=renderer.capabilities.getMaxAnisotropy(); return t }
+
+/* ---------- sky + stars ---------- */
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(600,32,16), new THREE.ShaderMaterial({side:THREE.BackSide, depthWrite:false, fog:false,
+  vertexShader:`varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec3 vP;void main(){float h=vP.y;vec3 c=mix(vec3(.09,.15,.25),vec3(.006,.016,.04),pow(clamp(h,0.,1.),.42));c+=vec3(.32,.16,.07)*exp(-abs(h)*16.)*.55;gl_FragColor=vec4(c,1.);}`})));
+
+function twinkle(color,size){ return new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false,
+  uniforms:{uTime:{value:0},uColor:{value:new THREE.Color(color)},uSize:{value:size},uPR:{value:renderer.getPixelRatio()}},
+  vertexShader:`attribute float aPhase;uniform float uTime,uSize,uPR;varying float vA;void main(){vA=.2+.8*pow(.5+.5*sin(uTime*(.6+aPhase)+aPhase*40.),5.);vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(uSize*uPR*(300./-mv.z),18.);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform vec3 uColor;varying float vA;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(uColor*1.6,vA*smoothstep(.5,0.,d));}`}) }
+function points(arr, mat){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3)); g.setAttribute('aPhase',new THREE.Float32BufferAttribute(arr.filter((_,i)=>i%3===0).map(()=>Math.random()*3),1)); const p=new THREE.Points(g,mat); scene.add(p); return p }
+const starArr=[]; for(let i=0;i<1600;i++){const th=Math.random()*Math.PI*2, ph=Math.acos(Math.random()*.92+.08)*.98; starArr.push(Math.sin(ph)*Math.cos(th)*520, Math.cos(ph)*520, Math.sin(ph)*Math.sin(th)*520)}
+const starMat = twinkle(0xdfe8ff, 2.6); points(starArr, starMat);
+
+/* ---------- field ---------- */
+const PX=16, FW=37, FL=100;
+const turfTex = canvasTex(FW*PX, FL*PX, (c,w,h)=>{
+  for(let m=0;m<FL;m+=4){ c.fillStyle = (m/4)%2 ? '#2a7d43' : '#25713c'; c.fillRect(0,m*PX,w,4*PX) }
+  c.fillStyle='rgba(10,40,20,.28)'; c.fillRect(0,0,w,18*PX); c.fillRect(0,82*PX,w,18*PX);
+  for(let i=0;i<9000;i++){ c.fillStyle=`rgba(${Math.random()<.5?'0,0,0':'255,255,255'},${Math.random()*.05})`; c.fillRect(Math.random()*w,Math.random()*h,2,3) }
+  c.strokeStyle='rgba(244,241,234,.92)'; c.lineWidth=4; c.strokeRect(2,2,w-4,h-4);
+  c.beginPath(); c.moveTo(0,18*PX); c.lineTo(w,18*PX); c.moveTo(0,82*PX); c.lineTo(w,82*PX); c.stroke();
+  for(const yy of [36,64]){ const y=yy*PX, x=w/2, s=8; c.beginPath(); c.moveTo(x-s,y-s); c.lineTo(x+s,y+s); c.moveTo(x+s,y-s); c.lineTo(x-s,y+s); c.stroke() }
+  c.save(); c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='rgba(244,241,234,.16)';
+  c.font=`800 ${11*PX}px "Barlow Condensed"`; c.fillText('DEV', w/2, 9*PX);
+  c.translate(w/2, 91*PX); c.rotate(Math.PI); c.font=`800 ${8*PX}px "Barlow Condensed"`; c.fillText('</>', 0, 0); c.restore();
+});
+const field = new THREE.Mesh(new THREE.PlaneGeometry(FW,FL), new THREE.MeshStandardMaterial({map:turfTex, roughness:.95}));
+field.rotation.x=-Math.PI/2; field.position.set(0,0,-50); scene.add(field);
+const runoff = new THREE.Mesh(new THREE.PlaneGeometry(56,128), new THREE.MeshStandardMaterial({color:0x1b5a31, roughness:1}));
+runoff.rotation.x=-Math.PI/2; runoff.position.set(0,-.01,-50); scene.add(runoff);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({color:0x07150c, roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-.03; scene.add(ground);
+
+/* ---------- lights ---------- */
+scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x10301a, .55));
+const moon = new THREE.DirectionalLight(0x9db8ff, .35); moon.position.set(-40,60,20); scene.add(moon);
+const glowTex = canvasTex(128,128,(c)=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,248,230,1)');g.addColorStop(.25,'rgba(255,230,190,.55)');g.addColorStop(1,'rgba(255,220,170,0)');c.fillStyle=g;c.fillRect(0,0,128,128)});
+const bulbTex = canvasTex(256,160,(c,w,h)=>{c.fillStyle='#1a1d22';c.fillRect(0,0,w,h);for(let y=0;y<4;y++)for(let x=0;x<7;x++){const cx=20+x*36,cy=22+y*38,g=c.createRadialGradient(cx,cy,0,cx,cy,16);g.addColorStop(0,'#fff');g.addColorStop(.6,'#ffe9bf');g.addColorStop(1,'#3a3326');c.fillStyle=g;c.beginPath();c.arc(cx,cy,15,0,7);c.fill()}});
+const beamMat = (len)=>new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false,
+  uniforms:{uLen:{value:len}},
+  vertexShader:`varying float vY;varying vec3 vN,vV;void main(){vY=position.y;vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float uLen;varying float vY;varying vec3 vN,vV;void main(){float a=pow(clamp(1.+vY/uLen,0.,1.),1.8);float e=pow(abs(dot(vN,vV)),2.);gl_FragColor=vec4(vec3(1.,.93,.78),a*e*.075);}`});
+const poleMat = new THREE.MeshStandardMaterial({color:0x2a313b, metalness:.6, roughness:.5});
+const towers=[[-38,-8],[38,-8],[-38,-50],[38,-50],[-38,-92],[38,-92]];
+towers.forEach(([x,z],i)=>{
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.3,.5,28,10),poleMat); pole.position.set(x,14,z); scene.add(pole);
+  const head=new THREE.Group(); head.position.set(x,28.5,z); head.lookAt(0,0,z+(z<-60?8:z>-20?-8:0)); scene.add(head);
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(6,3.6,.5),poleMat); head.add(frame);
+  const bulbs=new THREE.Mesh(new THREE.PlaneGeometry(5.6,3.2),new THREE.MeshBasicMaterial({map:bulbTex,toneMapped:false})); bulbs.position.z=.26; head.add(bulbs);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:.9,fog:false})); glow.scale.set(16,16,1); glow.position.z=.6; head.add(glow);
+  const target=V(x*.15,0,z+(z<-60?6:z>-20?-6:0)); const from=V(x,28.5,z); const dir=target.clone().sub(from); const L=dir.length();
+  const cg=new THREE.ConeGeometry(L*.42,L,40,1,true); cg.translate(0,-L/2,0);
+  const beam=new THREE.Mesh(cg,beamMat(L)); beam.position.copy(from); beam.quaternion.setFromUnitVectors(V(0,-1,0),dir.normalize()); scene.add(beam);
+  if(i<4||!small()){ const s=new THREE.SpotLight(0xfff1d8, 1.9, 0, .78, .65, 0); s.position.copy(from); s.target.position.copy(target); scene.add(s,s.target) }
+});
+
+/* ---------- stands + crowd ---------- */
+const standMat = new THREE.MeshStandardMaterial({color:0x151d29, roughness:.9});
+const crowdPos=[], phoneArr=[];
+for(const s of [-1,1]) for(let k=0;k<10;k++){
+  const h=(k+1)*.6, x=s*(22.5+k*1.2);
+  const tier=new THREE.Mesh(new THREE.BoxGeometry(1.2,h,118),standMat); tier.position.set(x,h/2,-50); scene.add(tier);
+  for(let z=8;z>-108;z-=.72){ if(Math.random()<.72){ crowdPos.push([x+(Math.random()-.5)*.3,h+.3,z+(Math.random()-.5)*.2]); if(Math.random()<.13) phoneArr.push(x,h+.75,z) } }
+}
+const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(.42,.6,.34), new THREE.MeshStandardMaterial({roughness:1}), crowdPos.length);
+const cm=new THREE.Matrix4(), cc=new THREE.Color(); const crowdCols=[0xff5a36,0xf4f1ea,0x2e6fd8,0x2f8a4c,0x3a3f4a,0xffc857];
+crowdPos.forEach((p,i)=>{ cm.makeTranslation(p[0],p[1],p[2]); crowd.setMatrixAt(i,cm); cc.setHex(crowdCols[(Math.random()*crowdCols.length)|0]).multiplyScalar(.35+Math.random()*.4); crowd.setColorAt(i,cc) });
+scene.add(crowd);
+const phoneMat = twinkle(0xfff6e0, 2.2); points(phoneArr, phoneMat);
+
+/* ---------- jumbotron ---------- */
+const boardCanvas=document.createElement('canvas'); boardCanvas.width=1024; boardCanvas.height=512;
+const bctx=boardCanvas.getContext('2d'); const boardTex=new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace=THREE.SRGBColorSpace;
+let boardLabel='THE PULL', stall=0;
+function drawBoard(){
+  const c=bctx,W=1024,H=512; c.fillStyle='#03070c'; c.fillRect(0,0,W,H); c.fillStyle='#0b1522'; c.fillRect(20,20,W-40,H-40);
+  c.textAlign='center'; c.textBaseline='middle';
+  c.font='700 70px "Barlow Condensed"'; c.fillStyle='#f4f1ea'; c.fillText('DEV',230,96); c.fillText('BUGS',794,96);
+  c.font='800 210px "Barlow Condensed"'; c.fillStyle='#ff5a36'; c.fillText(score.dev,230,250); c.fillStyle='#7fb2ff'; c.fillText(score.bug,794,250);
+  c.fillStyle='#f4f1ea'; c.font='800 120px "Barlow Condensed"'; c.fillText(':',512,240);
+  c.font='600 40px "Barlow Condensed"'; c.fillStyle='#9fe0b4'; c.fillText('STALL '+stall,512,130);
+  c.fillStyle='#ff5a36'; c.fillRect(60,372,W-120,4);
+  c.font='700 68px "Barlow Condensed"'; c.fillStyle='#f4f1ea'; c.fillText(boardLabel,512,436);
+  c.fillStyle='rgba(0,0,0,.28)'; for(let y=0;y<H;y+=5) c.fillRect(0,y,W,2);
+  boardTex.needsUpdate=true;
+}
+const jumbo=new THREE.Group(); jumbo.position.set(0,0,-116); scene.add(jumbo);
+for(const x of [-6,6]){ const leg=new THREE.Mesh(new THREE.BoxGeometry(.8,9,.8),poleMat); leg.position.set(x,4.5,0); jumbo.add(leg) }
+const jf=new THREE.Mesh(new THREE.BoxGeometry(19,9.8,.9),poleMat); jf.position.y=13; jumbo.add(jf);
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(18,9),new THREE.MeshBasicMaterial({map:boardTex,toneMapped:false})); screen.position.set(0,13,.46); jumbo.add(screen);
+drawBoard();
+
+/* ---------- shared bits ---------- */
+const blobTex = canvasTex(128,128,(c)=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(0,0,0,.6)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,128,128)});
+const blobMat = new THREE.MeshBasicMaterial({map:blobTex, transparent:true, depthWrite:false});
+const blobGeo = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+
+/* ---------- players ---------- */
+const SKIN=[0x8d5524,0xc68642,0xe0ac69,0xa86b3c,0x5a3a22,0xf1c27d];
+const mats={}; const mat=c=>mats[c]||(mats[c]=new THREE.MeshStandardMaterial({color:c,roughness:.7}));
+const GEO={leg:new THREE.CapsuleGeometry(.085,.68,4,8), torso:new THREE.CapsuleGeometry(.19,.4,4,12), arm:new THREE.CapsuleGeometry(.055,.5,4,8), head:new THREE.SphereGeometry(.13,16,12), shorts:new THREE.CylinderGeometry(.2,.23,.3,12), band:new THREE.TorusGeometry(.13,.025,6,20)};
+const OFF={j:0xf4f1ea,s:0x1d222b}, DEF={j:0x2e6fd8,s:0x0e1622};
+function makePlayer(team){
+  const g=new THREE.Group(); g.rotation.order='YXZ'; const skin=mat(SKIN[(Math.random()*SKIN.length)|0]);
+  const limb=(geo,m,px,py,oy)=>{const p=new THREE.Group();p.position.set(px,py,0);const me=new THREE.Mesh(geo,m);me.position.y=oy;p.add(me);g.add(p);return p};
+  const hipL=limb(GEO.leg,skin,-.1,.9,-.42), hipR=limb(GEO.leg,skin,.1,.9,-.42);
+  const sh=new THREE.Mesh(GEO.shorts,mat(team.s)); sh.position.y=.9;
+  const torso=new THREE.Mesh(GEO.torso,mat(team.j)); torso.position.y=1.28;
+  const shL=limb(GEO.arm,skin,-.27,1.48,-.3), shR=limb(GEO.arm,skin,.27,1.48,-.3);
+  const head=new THREE.Mesh(GEO.head,skin); head.position.y=1.78;
+  const band=new THREE.Mesh(GEO.band,mat(team===OFF?0xff5a36:0xf4f1ea)); band.rotation.x=Math.PI/2; band.position.y=1.82;
+  const sd=new THREE.Mesh(blobGeo,blobMat); sd.scale.setScalar(1.2); sd.position.y=.012;
+  g.add(sh,torso,head,band,sd); scene.add(g);
+  return {g,hipL,hipR,shL,shR,ph:Math.random()*6};
+}
+function run(p,ph,a){ const s=Math.sin(ph); p.hipL.rotation.x=s*.8*a; p.hipR.rotation.x=-s*.8*a; p.shL.rotation.x=-s*.75*a; p.shR.rotation.x=s*.75*a; }
+const face=(p,dx,dz)=>{ p.g.rotation.y=Math.atan2(dx,dz) };
+
+const thrower=makePlayer(OFF); thrower.g.position.set(0,0,-1); face(thrower,0,-1);
+thrower.shL.rotation.set(-.4,0,-1.0);
+const mark=makePlayer(DEF); mark.g.position.set(.2,0,-2.3); face(mark,0,1); mark.shL.rotation.z=-1.15; mark.shR.rotation.z=1.15;
+
+const huddle=[]; for(let i=0;i<7;i++){ const a=i/7*Math.PI*2, p=makePlayer(OFF); p.g.position.set(3.6+Math.cos(a)*1.25,0,-25.5+Math.sin(a)*1.25); face(p,-Math.cos(a),-Math.sin(a)); p.shL.rotation.z=-.5; p.shR.rotation.z=.5; huddle.push(p) }
+const circle=[]; for(let i=0;i<12;i++){ const a=i/12*Math.PI*2, p=makePlayer(i%2?DEF:OFF); p.g.position.set(-5+Math.cos(a)*2.3,0,-87.5+Math.sin(a)*2.3); face(p,-Math.cos(a),-Math.sin(a)); p.shL.rotation.z=-.35; p.shR.rotation.z=.35; circle.push(p) }
+const cutters=[
+  {c:[-1,-11],r:[5,3],s:.9},{c:[8,-33],r:[5,4],s:1.1},{c:[-5,-52],r:[3,4],s:.8},{c:[10,-66],r:[3,5],s:1},{c:[-12,-40],r:[3,4],s:1.2},{c:[12,-14],r:[3,5],s:.95}
+].map(d=>({...d,o:makePlayer(OFF),d:makePlayer(DEF),a:Math.random()*6}));
+const handler=makePlayer(OFF); handler.g.position.set(0,0,-48); face(handler,0,-1); handler.shL.rotation.set(-.3,0,-.9);
+const receiver=makePlayer(OFF); face(receiver,-1,0);
+const RCV_A=V(9,0,-87.5), RCV_B=V(4.7,0,-91.1);
+
+/* ---------- playbook: cones, routes, labels ---------- */
+function label(text, accent){
+  const t=canvasTex(512,128,(c,w,h)=>{c.fillStyle='rgba(5,11,20,.85)';c.beginPath();c.roundRect(4,14,w-8,h-28,20);c.fill();c.fillStyle=accent;c.fillRect(4,14,12,h-28);c.fillStyle='#f4f1ea';c.font='700 62px "Barlow Condensed"';c.textBaseline='middle';c.fillText(text,36,h/2+2)});
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false})); sp.scale.set(4,1,1); scene.add(sp); return sp;
+}
+const coneGeo=new THREE.ConeGeometry(.24,.5,18), coneMat=new THREE.MeshStandardMaterial({color:0xff5a36,emissive:0x501000,roughness:.5});
+const labels=[];
+const PB=[
+  ...['TypeScript','Python','Java','SQL'].map((n,i)=>({n,x:-6.6+i*4.4,z:-47,col:'#ff5a36',kind:'h'})),
+  ...['React','Node.js','Spring Boot','Next.js'].map((n,i)=>({n,x:0,z:-43.2+i*-3,col:'#f4f1ea',kind:'c'})),
+  ...['Docker','AWS','PostgreSQL','Git','CI/CD','Linux'].map((n,i)=>({n,x:-11+i*4.4,z:-31,col:'#7fb2ff',kind:'d'})),
+];
+const chalk=new THREE.LineDashedMaterial({color:0xf4f1ea,dashSize:.5,gapSize:.35,transparent:true,opacity:.85});
+const arrowGeo=new THREE.ConeGeometry(.28,.7,3).rotateX(-Math.PI/2);
+function route(pts){ const cur=new THREE.CatmullRomCurve3(pts.map(p=>V(p[0],.04,p[1]))); const ps=cur.getPoints(40); const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(ps),chalk); l.computeLineDistances(); scene.add(l); const a=new THREE.Mesh(arrowGeo,new THREE.MeshBasicMaterial({color:0xf4f1ea})); const e=ps[ps.length-1]; a.position.copy(e); a.lookAt(e.clone().add(cur.getTangent(1))); a.position.y=.05; scene.add(a) }
+PB.forEach((s,i)=>{
+  const c=new THREE.Mesh(coneGeo,coneMat); c.position.set(s.x,.25,s.z); scene.add(c);
+  const lb=label(s.n,s.col); lb.position.set(s.x,1.25,s.z); labels.push(lb);
+  if(s.kind==='c'){ const sd=i%2?1:-1; route([[s.x,s.z-.5],[sd*2.6,s.z-2],[sd*6.5,s.z-1.2]]) }
+  if(s.kind==='d' && i%2) route([[s.x,s.z-.6],[s.x+.6,s.z-3],[s.x,s.z-6]]);
+});
+route([[-6.6,-46.4],[-4.4,-45.4],[-2.6,-46.3]]); route([[2.2,-46.4],[4.4,-45.2],[6.6,-46.2]]);
+
+/* ---------- the disc ---------- */
+const disc=new THREE.Group(); scene.add(disc);
+const prof=[[0,.03],[.09,.031],[.124,.026],[.136,.012],[.137,-.004],[.133,-.02],[.124,-.022],[.12,-.01],[.114,.02],[0,.022]].map(p=>new THREE.Vector2(p[0],p[1]));
+const discMat=new THREE.MeshStandardMaterial({color:0xff5a36,roughness:.45,emissive:0x2a0a03,side:THREE.DoubleSide});
+disc.add(new THREE.Mesh(new THREE.LatheGeometry(prof,48),discMat));
+const decal=new THREE.Mesh(new THREE.CircleGeometry(.115,48),new THREE.MeshStandardMaterial({roughness:.4,emissive:0x331008,map:canvasTex(256,256,(c)=>{c.fillStyle='#ff5a36';c.fillRect(0,0,256,256);c.strokeStyle='#f4f1ea';c.lineWidth=7;c.beginPath();c.arc(128,128,110,0,7);c.stroke();c.lineWidth=3;c.beginPath();c.arc(128,128,94,0,7);c.stroke();c.fillStyle='#f4f1ea';c.font='800 92px "Barlow Condensed"';c.textAlign='center';c.textBaseline='middle';c.fillText('</>',128,132);c.font='700 22px "Barlow Condensed"';c.fillText('HUCK.JS',128,62)})}));
+decal.rotation.x=-Math.PI/2; decal.position.y=.0315; disc.add(decal);
+disc.scale.setScalar(1.9);
+const discLight=new THREE.PointLight(0xff6a40,5,6,2); scene.add(discLight);
+const discShadow=new THREE.Mesh(blobGeo,blobMat); scene.add(discShadow);
+const TN=56, trailPos=new Float32Array(TN*3), trailCol=new Float32Array(TN*3);
+const trailGeo=new THREE.BufferGeometry(); trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPos,3)); trailGeo.setAttribute('color',new THREE.BufferAttribute(trailCol,3));
+for(let i=0;i<TN;i++){ const f=Math.pow(1-i/TN,1.6)*2.2; trailCol.set([f,f*.38,f*.2],i*3) }
+const trail=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); trail.frustumCulled=false; scene.add(trail);
+function trailReset(p){ for(let i=0;i<TN;i++) trailPos.set([p.x,p.y,p.z],i*3) }
+function trailPush(p){ trailPos.copyWithin(3,0,(TN-1)*3); trailPos.set([p.x,p.y,p.z],0); trailGeo.attributes.position.needsUpdate=true }
+
+/* ---------- scroll path ---------- */
+const KEYS=[
+  {cam:[-3.6,2.3,5.6], look:[2.6,1.5,-6], disc:[.78,1.12,-1.25], label:'THE PULL'},
+  {cam:[-6.8,3.2,-14.5], look:[1.5,1.4,-24.5], disc:[-1,2.6,-20.5], label:'ON THE LINE'},
+  {cam:[.01,27,-28], look:[0,0,-39.5], disc:[9,3.4,-39], label:'THE PLAYBOOK'},
+  {cam:[8.5,3.4,-49.5], look:[-3,3,-62], disc:[2.6,3.1,-56], label:'HIGHLIGHT REEL'},
+  {cam:[-9,5.5,-63], look:[0,1.5,-74], disc:[-3.5,4.2,-71], label:'THE SEASON'},
+  {cam:[6.5,1.9,-75], look:[-2.5,1.8,-86], disc:[.8,3.8,-80], label:'SPIRIT OF THE GAME'},
+  {cam:[-3,2.6,-80], look:[4,1.2,-91], disc:[2.5,1.05,-91.3], label:'TOUCHDOWN'},
+];
+const ARC=[3.5,5,3,3,2.5,1.6], BEND=[-2.2,3,-2.5,2.2,-1.6,1.2];
+const camCurve=new THREE.CatmullRomCurve3(KEYS.map(k=>V(...k.cam))), lookCurve=new THREE.CatmullRomCurve3(KEYS.map(k=>V(...k.look))), discCurve=new THREE.CatmullRomCurve3(KEYS.map(k=>V(...k.disc)));
+const N=KEYS.length;
+const SECS=[...document.querySelectorAll('.sec')], NAV=[...document.querySelectorAll('.nav a')];
+let mids=[]; const measure=()=>{ mids=SECS.map(s=>s.offsetTop+s.offsetHeight/2) };
+measure(); new ResizeObserver(measure).observe($('main'));
+function scrollT(){ const c=scrollY+innerHeight/2; if(c<=mids[0]) return 0; for(let i=0;i<N-1;i++) if(c<mids[i+1]) return i+(c-mids[i])/(mids[i+1]-mids[i]); return N-1 }
+function discAt(t,out){ const i=Math.min(N-2,Math.floor(t)), f=t-i; discCurve.getPoint(t/(N-1),out); const e=Math.sin(f*Math.PI); out.y+=e*ARC[i]; out.x+=e*BEND[i]; return {bank:-Math.cos(f*Math.PI)*BEND[i]*.12*Math.sqrt(e), i, f} }
+
+/* ---------- Huck Lab physics ---------- */
+// Disc aerodynamics after Hummel (2003): lift and drag depend on angle of attack.
+// The spinning disc keeps its launch attitude, so the angle of attack grows as it falls.
+const G=9.81, K=.5*1.23*.0568/.175, UP=V(0,1,0);
+const HAND=V(.62,1.15,-48.3);
+const game={on:false,side:1,aim:0,power:.7,fly:null,throws:0,rings:0,longest:0,landT:0,drag:null};
+const _u=V(), _l=V(), _a=V(), _f=V();
+function stepDisc(s,dt){
+  const sp=s.v.length(); _u.copy(s.v).divideScalar(sp);
+  const aoa=s.th-Math.asin(clamp(_u.y,-1,1));
+  const cl=.15+1.4*aoa, cd=.08+2.72*(aoa+.0698)**2;
+  _l.copy(UP).addScaledVector(_u,-_u.y).normalize();
+  _a.set(0,-G,0).addScaledVector(_l,K*cl*sp*sp).addScaledVector(_u,-K*cd*sp*sp);
+  _f.set(_u.x,0,_u.z).normalize(); const left=V().crossVectors(UP,_f);
+  s.fade=s.side*4*Math.max(0,1-sp/17)**2; _a.addScaledVector(left,s.fade);
+  s.v.addScaledVector(_a,dt); s.p.addScaledVector(s.v,dt);
+}
+function launchState(){ const sp=14+16*game.power, pitch=(4+5*game.power)*Math.PI/180, yaw=game.aim;
+  return {p:HAND.clone(), v:V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(sp), th:pitch, side:game.side, fade:0, t:0} }
+const PREV=360, prevPos=new Float32Array(PREV*3), prevGeo=new THREE.BufferGeometry(); prevGeo.setAttribute('position',new THREE.BufferAttribute(prevPos,3));
+const preview=new THREE.Line(prevGeo,new THREE.LineDashedMaterial({color:0xffd2c4,dashSize:.6,gapSize:.4,transparent:true,opacity:.75})); preview.frustumCulled=false; preview.visible=false; scene.add(preview);
+function updatePreview(){ const s=launchState(); let n=0; for(;n<PREV;n++){ prevPos.set([s.p.x,s.p.y,s.p.z],n*3); for(let k=0;k<2;k++) stepDisc(s,1/60); if(s.p.y<.03) {n++;break} } prevGeo.setDrawRange(0,n); prevGeo.attributes.position.needsUpdate=true; preview.computeLineDistances(); $('#pow').style.width=(game.power*100)+'%' }
+const ringGeo=new THREE.TorusGeometry(1.5,.09,12,56), rings=[];
+for(let i=0;i<3;i++){ const m=new THREE.Mesh(ringGeo,new THREE.MeshStandardMaterial({color:0xff5a36,emissive:0xff5a36,emissiveIntensity:2.4})); const fill=new THREE.Mesh(new THREE.CircleGeometry(1.45,40),new THREE.MeshBasicMaterial({color:0xff5a36,transparent:true,opacity:.07,side:THREE.DoubleSide,depthWrite:false})); m.add(fill); m.visible=false; scene.add(m); rings.push({m,hit:0}) }
+function placeRing(r){ r.m.position.set((Math.random()*2-1)*10,1.9+Math.random()*2.2,-80-Math.random()*16); r.hit=0; r.m.scale.setScalar(1); r.m.material.emissive.setHex(0xff5a36) }
+rings.forEach(placeRing);
+
+let savedY=0;
+function enterGame(){ game.on=true; savedY=scrollY; document.body.classList.add('game'); rings.forEach(r=>r.m.visible=true); preview.visible=true; resetHand(); updatePreview(); log('huckLab.start()'); }
+function exitGame(){ game.on=false; document.body.classList.remove('game'); rings.forEach(r=>r.m.visible=false); preview.visible=false; game.fly=null; scrollTo({top:savedY,behavior:'instant'}); $('#play').focus(); }
+function resetHand(){ game.fly=null; disc.position.copy(HAND); trailReset(HAND); }
+function throwDisc(){ if(game.fly) return; game.fly=launchState(); game.throws++; $('#gT').textContent=game.throws; preview.visible=false; log(`huck({ v: ${game.fly.v.length().toFixed(1)}, fade: '${game.side>0?'left':'right'}' })`) }
+$('#play').addEventListener('click',enterGame); $('#exit').addEventListener('click',exitGame);
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{ game.side=+b.dataset.side; document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b)); updatePreview() }));
+canvas.addEventListener('pointerdown',e=>{ if(!game.on||game.fly) return; canvas.setPointerCapture(e.pointerId); game.drag={x:e.clientX,y:e.clientY,a:game.aim,p:game.power,moved:false} });
+canvas.addEventListener('pointermove',e=>{ const d=game.drag; if(!d) return; const dx=e.clientX-d.x, dy=d.y-e.clientY; if(Math.hypot(dx,dy)>12) d.moved=true; if(!d.moved) return;
+  game.power=clamp(dy/(innerHeight*.42),.05,1); game.aim=clamp(dx/(innerWidth*.45),-1,1)*.42; updatePreview() });
+canvas.addEventListener('pointerup',()=>{ const d=game.drag; game.drag=null; if(d&&d.moved&&game.power>.08) throwDisc() });
+addEventListener('keydown',e=>{ if(!game.on) return;
+  if(e.key==='Escape') exitGame();
+  else if(e.key==='ArrowLeft'){game.aim=clamp(game.aim-.03,-.42,.42);updatePreview();e.preventDefault()}
+  else if(e.key==='ArrowRight'){game.aim=clamp(game.aim+.03,-.42,.42);updatePreview();e.preventDefault()}
+  else if(e.key==='ArrowUp'){game.power=clamp(game.power+.05,.05,1);updatePreview();e.preventDefault()}
+  else if(e.key==='ArrowDown'){game.power=clamp(game.power-.05,.05,1);updatePreview();e.preventDefault()}
+  else if(e.key===' '||e.key==='Enter'){ if(e.target.tagName!=='BUTTON'){throwDisc();e.preventDefault()} }
+});
+$('#copy').addEventListener('click',async()=>{ const m=$('#mail').textContent; try{ await navigator.clipboard.writeText(m); $('#copy').textContent='Copied' }catch{ const r=document.createRange(); r.selectNodeContents($('#mail')); getSelection().removeAllRanges(); getSelection().addRange(r); $('#copy').textContent='Selected: press Ctrl+C' } setTimeout(()=>$('#copy').textContent='Copy email',2200) });
+
+function flyStep(dt){
+  const s=game.fly; if(!s) return;
+  if(s.landed){ s.v.multiplyScalar(.9); s.p.addScaledVector(s.v,dt); if(performance.now()-s.landT>1700){ resetHand(); preview.visible=true; updatePreview() } return }
+  const sub=4; for(let k=0;k<sub;k++){
+    const prev=s.p.clone(); stepDisc(s,dt/sub); s.t+=dt/sub;
+    for(const r of rings){ if(r.hit) continue; const rz=r.m.position.z; if(prev.z>rz&&s.p.z<=rz){ const f=(prev.z-rz)/(prev.z-s.p.z); const hx=lerp(prev.x,s.p.x,f)-r.m.position.x, hy=lerp(prev.y,s.p.y,f)-r.m.position.y; if(Math.hypot(hx,hy)<1.42){ r.hit=performance.now(); r.m.material.emissive.setHex(0xffffff); game.rings++; score.dev++; setScore(); $('#gR').textContent=game.rings; toast('Ring! +1 for DEV'); log('ring.hit() → DEV '+score.dev) } } }
+    if(s.p.y<=.035){ s.p.y=.035; s.v.y=0; s.landed=true; s.landT=performance.now();
+      const dist=Math.hypot(s.p.x-HAND.x,s.p.z-HAND.z); const ob=Math.abs(s.p.x)>FW/2||s.p.z<-100;
+      if(!ob&&dist>game.longest){game.longest=dist;$('#gL').textContent=dist.toFixed(1)+' m'}
+      $('#gD').textContent=ob?'out':dist.toFixed(1)+' m'; log(`landed(${dist.toFixed(1)} m${ob?', out of bounds':''})`); break }
+  }
+}
+
+/* ---------- state + loop ---------- */
+let tCur=scrollT(), tPrev=tCur, maxReached=0, lastScroll=performance.now(), spinA=0, stallCalled=false, turnovers=0, lastHud=0, lastStall=-1, lastSec=-1;
+const offCur={x:0,y:0}, camPos=V(), camLook=V(), lookCur=V(), dPos=V(), dPrev=V(), vSm={v:0};
+camCurve.getPoint(tCur/(N-1),camPos); camera.position.copy(camPos); lookCurve.getPoint(tCur/(N-1),lookCur);
+discAt(tCur,dPrev); trailReset(dPrev);
+let scrolled=false; addEventListener('scroll',()=>{ lastScroll=performance.now(); if(scrollY>40) scrolled=true; if(stallCalled){stallCalled=false} },{passive:true});
+function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h); composer.setSize(w,h); bloom.resolution.set(w/2,h/2); camera.aspect=w/h; camera.fov=small()?60:48; camera.updateProjectionMatrix(); measure() }
+addEventListener('resize',resize);
+
+const clock=new THREE.Clock(); let first=true;
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05), time=clock.elapsedTime, now=performance.now();
+  starMat.uniforms.uTime.value=time; phoneMat.uniforms.uTime.value=time*1.7;
+
+  /* scroll-driven flight */
+  const tTarget=scrollT(); tCur=reduce?tTarget:lerp(tCur,tTarget,1-Math.exp(-dt*5)); if(Math.abs(tTarget-tCur)<1e-4) tCur=tTarget;
+  const tVel=Math.abs(tCur-tPrev)/Math.max(dt,1e-3); tPrev=tCur;
+  const u=tCur/(N-1);
+
+  if(!game.on){
+    camCurve.getPoint(u,camPos); lookCurve.getPoint(u,camLook);
+    camera.position.lerp(camPos,reduce?1:1-Math.exp(-dt*8)); lookCur.lerp(camLook,reduce?1:1-Math.exp(-dt*8));
+    const {bank}=discAt(tCur,dPos); disc.position.copy(dPos);
+    spinA+=dt*(tCur<.03?.4:2+tVel*48); disc.rotation.set(0,0,0); disc.rotateZ(bank); disc.rotateX(.06); disc.rotateY(-spinA);
+    const v=dPos.distanceTo(dPrev)/Math.max(dt,1e-3); vSm.v=lerp(vSm.v,v,.15); dPrev.copy(dPos);
+    // stations: completions, point, stall
+    const near=Math.round(tCur); if(Math.abs(tCur-near)<.08 && near>maxReached){ maxReached=near; log(`catch() ok, completion #${near}`); if(near===N-1){ score.dev++; setScore(); toast('Point! Caught in the end zone'); log('score(DEV) → '+score.dev) } }
+    const idle=(now-lastScroll)/1000; stall=(tCur>N-1.15||!scrolled)?0:(idle>5?Math.min(10,Math.floor(idle-5)+1):0);
+    if(stall===10&&!stallCalled){ stallCalled=true; if(!turnovers++){ score.bug++; setScore(); toast('Stall 10! Turnover: BUGS score. Scroll to get it back.'); log('turnover(stall) → BUGS '+score.bug) } }
+  } else {
+    flyStep(dt);
+    if(game.fly){ const s=game.fly; disc.position.copy(s.p); spinA+=dt*(s.landed?3:60); disc.rotation.set(0,0,0); disc.rotateZ(-s.side*.08-(s.fade||0)*.04*s.side); disc.rotateY(-spinA);
+      const dir=V(s.v.x,0,s.v.z); if(dir.lengthSq()<.01) dir.set(0,0,-1); dir.normalize();
+      camPos.copy(s.p).addScaledVector(dir,-7).add(V(0,2.6,0)); camLook.copy(s.p).addScaledVector(dir,6); vSm.v=s.v.length();
+    } else { disc.position.copy(HAND); spinA+=dt*.4; disc.rotation.set(0,-spinA,0); camPos.set(1.6,2.7,-42.8); camLook.set(game.aim*14,2.1,-84); vSm.v=0 }
+    camera.position.lerp(camPos,1-Math.exp(-dt*4)); lookCur.lerp(camLook,1-Math.exp(-dt*5)); stall=0;
+    for(const r of rings){ r.m.rotation.y=Math.sin(time*1.3+r.m.position.x)*.25; if(r.hit){ const k=(now-r.hit)/800; r.m.scale.setScalar(1+k*.8); if(k>1) placeRing(r) } }
+  }
+  camera.lookAt(lookCur);
+  trailPush(disc.position);
+  discLight.position.copy(disc.position).add(V(0,.3,0));
+  discShadow.position.set(disc.position.x,.02,disc.position.z); discShadow.scale.setScalar(.7+disc.position.y*.25); discShadow.material.opacity=1;
+
+  /* view offset so the scene sits beside the panel */
+  const side=SECS[Math.round(tCur)]?.dataset.side==='right'?1:-1;
+  const ox=game.on?0:(small()?0:side*innerWidth*.16), oy=game.on?0:(small()?innerHeight*.2:0);
+  offCur.x=lerp(offCur.x,ox,1-Math.exp(-dt*4)); offCur.y=lerp(offCur.y,oy,1-Math.exp(-dt*4));
+  camera.setViewOffset(innerWidth,innerHeight,offCur.x,offCur.y,innerWidth,innerHeight);
+
+  const lo=game.on?0:1-smooth(.4,.9,Math.abs(tCur-2)); for(const l of labels){ l.material.opacity=lo; l.visible=lo>.01 }
+
+  /* players */
+  const rt=reduce?0:time;
+  mark.g.position.x=.2+Math.sin(rt*2.4)*.25; mark.hipL.rotation.z=-.15; mark.hipR.rotation.z=.15;
+  thrower.g.rotation.y=Math.PI+Math.sin(rt*1.2)*.12; handler.g.position.y=Math.abs(Math.sin(rt*3))*.03;
+  huddle.forEach((p,i)=>{ p.g.position.y=Math.abs(Math.sin(rt*2+i))*.04 });
+  circle.forEach((p,i)=>{ p.shL.rotation.z=-.35-Math.max(0,Math.sin(rt*1.5+i*.5))*.25; p.shR.rotation.z=-p.shL.rotation.z });
+  for(const c of cutters){ c.a+=dt*c.s*.45*(reduce?0:1); const x=c.c[0]+Math.cos(c.a)*c.r[0], z=c.c[1]+Math.sin(c.a)*c.r[1];
+    const dx=-Math.sin(c.a)*c.r[0], dz=Math.cos(c.a)*c.r[1];
+    c.o.g.position.set(x,Math.abs(Math.sin(c.a*9))*.07,z); face(c.o,dx,dz); run(c.o,c.a*9,1);
+    const b=c.a-.18; c.d.g.position.set(c.c[0]+Math.cos(b)*(c.r[0]+.5),Math.abs(Math.sin(b*9))*.07,c.c[1]+Math.sin(b)*(c.r[1]+.5)); face(c.d,-Math.sin(b),Math.cos(b)); run(c.d,b*9,1) }
+  // the receiver: runs in, then lays out for the catch
+  const rr=smooth(4.3,5.45,tCur), dv=smooth(5.45,6,tCur);
+  receiver.g.position.lerpVectors(RCV_A,RCV_B,rr*.75+dv*.25); receiver.g.position.y=Math.sin(dv*Math.PI)*.55+dv*.12;
+  receiver.g.rotation.x=dv*1.3; run(receiver,rr*28,rr<1?1-dv:0); receiver.shL.rotation.x=receiver.shR.rotation.x=-2.9*dv-(rr<1?0:0);
+
+  /* section change: board + nav */
+  const sec=Math.round(tCur);
+  if(sec!==lastSec){ lastSec=sec; boardLabel=KEYS[sec].label; drawBoard(); NAV.forEach((a,i)=>a.classList.toggle('on',i===sec)) }
+  if(stall!==lastStall){ lastStall=stall; $('#stall').textContent='Stall '+stall; $('#stall').classList.toggle('hot',stall>=6); drawBoard() }
+  if(now-lastHud>110){ lastHud=now; const p=disc.position;
+    $('#tele').textContent=`disc = { yd: ${(-p.z*1.094).toFixed(0).padStart(3)}, alt: ${p.y.toFixed(1)} m, v: ${vSm.v.toFixed(1)} m/s, spin: ${Math.round((game.on?(game.fly&&!game.fly.landed?60:0):(tCur<.03?0:2+tVel*48))*9.55)} rpm }`;
+    const dot=$('#dot'); dot.setAttribute('cx',clamp(-p.z,0,100).toFixed(1)); dot.setAttribute('cy',clamp(p.x+18.5,0,37).toFixed(1)) }
+
+  composer.render(dt);
+  if(first){ first=false; window.__ready=true; $('#loader').classList.add('gone'); log('stadium.init() ok'); log('disc.pull()') }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

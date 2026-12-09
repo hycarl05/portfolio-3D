@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Huck the Disc · Portfolio</title>
-<meta name="claude:search" content="A 3D personal portfolio for a software engineering graduate, themed around ultimate frisbee. Scrolling throws a glowing disc down a floodlit night stadium past stations for the profile, skills playbook, projects, experience, spirit of the game values and contact. It ends with a playable disc-throwing mini game with real flight physics. Built with Three.js, like an interactive sports broadcast or WebGL resume.">
+<meta name="claude:search" content="A 3D personal portfolio for a software engineering graduate, themed around ultimate frisbee. Scrolling throws a glowing disc down a floodlit night stadium past stations for the profile, skills playbook, projects, experience, spirit of the game values and contact. It ends with a playable disc-throwing mini game with real flight physics. The about section shows two match photos of a leaping catch, also played on the stadium jumbotron. Built with Three.js, like an interactive sports broadcast or WebGL resume.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -71,6 +71,13 @@ main{position:relative;z-index:2;transition:opacity .4s}
 .hint{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim);margin-top:22px}
 .hint svg{flex:none;animation:bob 1.6s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(5px)}}
+.reel{position:relative;display:block;width:100%;aspect-ratio:16/9;margin:18px 0 6px;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0b1522;cursor:pointer}
+.reel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;transition:opacity .9s,transform 6s ease-out}
+.reel img+img{opacity:0}
+.reel.alt img:first-child{opacity:0}.reel.alt img+img{opacity:1;transform:scale(1.04)}
+.reel figcaption{position:absolute;left:10px;bottom:10px;padding:6px 12px;border-radius:99px;background:rgba(5,11,20,.78);font:700 15px "Barlow Condensed",sans-serif}
+.reel figcaption b{color:var(--disc);font-weight:700}
+.reel-cap{font-size:13px;color:var(--dim);margin:0}
 .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:18px 0 0;font-size:15px}
 .facts dt{color:var(--dim)}.facts dd{margin:0;font-weight:500}
 .grp{margin-top:16px}
@@ -138,7 +145,7 @@ body.game #scene{touch-action:none;cursor:crosshair;z-index:3}
 <canvas id="scene" aria-label="3D ultimate frisbee stadium. The disc flies downfield as you scroll."></canvas>
 
 <header class="hud">
-  <a class="brand" href="#pull"><span class="logo" id="logo">YN</span><span class="bn" id="bn">Your Name</span></a>
+  <a class="brand" href="#pull"><span class="logo" id="logo">H</span><span class="bn" id="bn">Haikal</span></a>
   <div class="board" aria-label="Scoreboard"><span>DEV</span><b id="sDev">0</b><i>:</i><b id="sBug">0</b><span>BUGS</span></div>
   <nav class="nav" aria-label="Sections">
     <a href="#pull">Pull</a><a href="#roster">About</a><a href="#playbook">Skills</a><a href="#highlights">Projects</a><a href="#season">Experience</a><a href="#spirit">Values</a><a href="#endzone">Contact</a>
@@ -149,14 +156,14 @@ body.game #scene{touch-action:none;cursor:crosshair;z-index:3}
   <section class="sec hero" id="pull" data-side="left">
     <div class="panel">
       <p class="kick">Software engineer · class of 2026 · handler</p>
-      <h1 id="name">Your Name<span>Builds software, throws hucks</span></h1>
+      <h1 id="name">Haikal<span>Builds software, throws hucks</span></h1>
       <p class="lead">I write software the way I play ultimate: read the field, commit to the throw, trust the spin. A fresh software engineering graduate who builds reliable web systems during the week and plays club ultimate at the weekend.</p>
       <div class="row">
         <a class="btn" href="#highlights">See my projects</a>
         <a class="btn ghost" href="#endzone">Get in touch</a>
       </div>
       <p class="hint"><svg width="18" height="26" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="16" height="24" rx="8"/><path d="M9 6v5"/></svg>Scroll to throw the disc downfield</p>
-      <p class="note">Sample content: replace the name, projects and links in the HTML with your own.</p>
+      <p class="note">Projects, experience and links are sample content: replace them in the HTML with your own.</p>
     </div>
   </section>
 
@@ -164,6 +171,12 @@ body.game #scene{touch-action:none;cursor:crosshair;z-index:3}
     <div class="panel">
       <p class="kick">About</p>
       <h2>On the line</h2>
+      <figure class="reel" id="reel" role="button" tabindex="0" aria-label="Photo of Haikal going up for a disc in a match. Press to switch between the reach and the catch.">
+        <img src="img/reach.jpg" alt="Haikal in a maroon jersey leaping high for a disc over a defender, arm fully stretched">
+        <img src="img/catch.jpg" alt="Haikal catching the disc at full stretch above the defender">
+        <figcaption id="reelCap"><b>1/2</b> The reach</figcaption>
+      </figure>
+      <p class="reel-cap">Skying a defender at a match. Hold the disc, keep the stack.</p>
       <p>Every point in ultimate starts with seven players lining up and a plan nobody fully controls. That's what I like about software too: a team, a shared plan and quick decisions when the field changes.</p>
       <p>I studied software engineering, spent my final year building systems people actually used, and learned more about leadership from captaining a frisbee team than from any lecture.</p>
       <dl class="facts">
@@ -392,7 +405,8 @@ const phoneMat = twinkle(0xfff6e0, 2.2); points(phoneArr, phoneMat);
 /* ---------- jumbotron ---------- */
 const boardCanvas=document.createElement('canvas'); boardCanvas.width=1024; boardCanvas.height=512;
 const bctx=boardCanvas.getContext('2d'); const boardTex=new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace=THREE.SRGBColorSpace;
-let boardLabel='THE PULL', stall=0;
+let boardLabel='THE PULL', stall=0, photoIdx=0;
+const photos=['img/reach.jpg','img/catch.jpg'].map(src=>{const im=new Image(); im.onload=()=>drawBoard(); im.src=src; return im});
 function drawBoard(){
   const c=bctx,W=1024,H=512; c.fillStyle='#03070c'; c.fillRect(0,0,W,H); c.fillStyle='#0b1522'; c.fillRect(20,20,W-40,H-40);
   c.textAlign='center'; c.textBaseline='middle';
@@ -402,6 +416,13 @@ function drawBoard(){
   c.font='600 40px "Barlow Condensed"'; c.fillStyle='#9fe0b4'; c.fillText('STALL '+stall,512,130);
   c.fillStyle='#ff5a36'; c.fillRect(60,372,W-120,4);
   c.font='700 68px "Barlow Condensed"'; c.fillStyle='#f4f1ea'; c.fillText(boardLabel,512,436);
+  const ph=photos[photoIdx];
+  if(boardLabel==='ON THE LINE' && ph.complete && ph.naturalWidth){
+    const sw=ph.naturalWidth, sh=sw*(472/984); c.filter='brightness(1.8) contrast(1.1)'; c.drawImage(ph,0,ph.naturalHeight*.08,sw,sh,20,20,984,472); c.filter='none';
+    const g=c.createLinearGradient(0,330,0,492); g.addColorStop(0,'rgba(3,7,12,0)'); g.addColorStop(1,'rgba(3,7,12,.92)'); c.fillStyle=g; c.fillRect(20,330,984,162);
+    c.textAlign='left'; c.font='800 64px "Barlow Condensed"'; c.fillStyle='#f4f1ea'; c.fillText(NAME.toUpperCase()+(photoIdx?' · THE CATCH':' · THE REACH'),56,440);
+    c.textAlign='right'; c.font='700 44px "Barlow Condensed"'; c.fillStyle='#ff5a36'; c.fillText(`DEV ${score.dev} : ${score.bug} BUGS`,968,440);
+  }
   c.fillStyle='rgba(0,0,0,.28)'; for(let y=0;y<H;y+=5) c.fillRect(0,y,W,2);
   boardTex.needsUpdate=true;
 }
@@ -444,7 +465,7 @@ const mark=makePlayer(DEF); mark.g.position.set(.2,0,-2.3); face(mark,0,1); mark
 const huddle=[]; for(let i=0;i<7;i++){ const a=i/7*Math.PI*2, p=makePlayer(OFF); p.g.position.set(3.6+Math.cos(a)*1.25,0,-25.5+Math.sin(a)*1.25); face(p,-Math.cos(a),-Math.sin(a)); p.shL.rotation.z=-.5; p.shR.rotation.z=.5; huddle.push(p) }
 const circle=[]; for(let i=0;i<12;i++){ const a=i/12*Math.PI*2, p=makePlayer(i%2?DEF:OFF); p.g.position.set(-5+Math.cos(a)*2.3,0,-87.5+Math.sin(a)*2.3); face(p,-Math.cos(a),-Math.sin(a)); p.shL.rotation.z=-.35; p.shR.rotation.z=.35; circle.push(p) }
 const cutters=[
-  {c:[-1,-11],r:[5,3],s:.9},{c:[8,-33],r:[5,4],s:1.1},{c:[-5,-52],r:[3,4],s:.8},{c:[10,-66],r:[3,5],s:1},{c:[-12,-40],r:[3,4],s:1.2},{c:[12,-14],r:[3,5],s:.95}
+  {c:[2,-8],r:[3,2],s:.9},{c:[8,-33],r:[5,4],s:1.1},{c:[-5,-52],r:[3,4],s:.8},{c:[10,-66],r:[3,5],s:1},{c:[-12,-40],r:[3,4],s:1.2},{c:[12,-14],r:[3,5],s:.95}
 ].map(d=>({...d,o:makePlayer(OFF),d:makePlayer(DEF),a:Math.random()*6}));
 const handler=makePlayer(OFF); handler.g.position.set(0,0,-48); face(handler,0,-1); handler.shL.rotation.set(-.3,0,-.9);
 const receiver=makePlayer(OFF); face(receiver,-1,0);
@@ -493,7 +514,7 @@ function trailPush(p){ trailPos.copyWithin(3,0,(TN-1)*3); trailPos.set([p.x,p.y,
 /* ---------- scroll path ---------- */
 const KEYS=[
   {cam:[-3.6,2.3,5.6], look:[2.6,1.5,-6], disc:[.78,1.12,-1.25], label:'THE PULL'},
-  {cam:[-6.8,3.2,-14.5], look:[1.5,1.4,-24.5], disc:[-1,2.6,-20.5], label:'ON THE LINE'},
+  {cam:[-7,3,-12], look:[2,3,-30], disc:[-1,2.6,-20.5], label:'ON THE LINE'},
   {cam:[.01,27,-28], look:[0,0,-39.5], disc:[9,3.4,-39], label:'THE PLAYBOOK'},
   {cam:[8.5,3.4,-49.5], look:[-3,3,-62], disc:[2.6,3.1,-56], label:'HIGHLIGHT REEL'},
   {cam:[-9,5.5,-63], look:[0,1.5,-74], disc:[-3.5,4.2,-71], label:'THE SEASON'},
@@ -569,6 +590,12 @@ function flyStep(dt){
       $('#gD').textContent=ob?'out':dist.toFixed(1)+' m'; log(`landed(${dist.toFixed(1)} m${ob?', out of bounds':''})`); break }
   }
 }
+
+/* ---------- photo reel (About panel + jumbotron) ---------- */
+const reel=$('#reel');
+function flipPhoto(){ photoIdx=1-photoIdx; reel.classList.toggle('alt',photoIdx===1); $('#reelCap').innerHTML=photoIdx?'<b>2/2</b> The catch':'<b>1/2</b> The reach'; if(boardLabel==='ON THE LINE') drawBoard() }
+reel.addEventListener('click',flipPhoto); reel.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flipPhoto() } });
+if(!reduce) setInterval(()=>{ if(!document.hidden) flipPhoto() },3200);
 
 /* ---------- state + loop ---------- */
 let tCur=scrollT(), tPrev=tCur, maxReached=0, lastScroll=performance.now(), spinA=0, stallCalled=false, turnovers=0, lastHud=0, lastStall=-1, lastSec=-1;

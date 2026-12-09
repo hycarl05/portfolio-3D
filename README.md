@@ -14,7 +14,7 @@ Then open http://localhost:8000.
 
 ## Make it yours
 
-All content is plain HTML in `index.html`. Replace the sample name, degree, projects, experience, email and links. The header initials, logo and jumbotron update from the `<h1>` name automatically.
+All content is plain HTML in `index.html`. Replace the sample name, degree, projects, experience, email and links. The header initials, logo and jumbotron update from the `<h1>` name automatically. Match photos live in `img/` and appear in the About panel and on the jumbotron.
 
 ## Features
 
